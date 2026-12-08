@@ -1,4 +1,4 @@
-# KGovern 规范基线（specs/kgovern）
+# KGovern 规范基线（docs/specs）
 
 本目录为 KGovern 的可追溯规范基线。所有实现任务的 `Spec` 字段从此处引用。
 
