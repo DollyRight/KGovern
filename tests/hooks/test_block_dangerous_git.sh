@@ -237,7 +237,12 @@ EOF
   GIT_EXE=$(command -v git)
   GIT_DIR_BIN=$(dirname "$GIT_EXE")
   ln -s "$GIT_EXE" "$TMPBIN/git" 2>/dev/null || cp "$GIT_EXE" "$TMPBIN/git.exe"
-  run_suite_for_mode "python" "$TMPBIN:$GIT_DIR_BIN:/usr/bin:/bin"
+  PY_MODE_PATH="$TMPBIN:$GIT_DIR_BIN:/usr/bin:/bin"
+  if env PATH="$PY_MODE_PATH" command -v node >/dev/null 2>&1; then
+    FAIL=$((FAIL + 1))
+    echo "FAIL [python] node still reachable in python-mode PATH; fallback not exercised" >&2
+  fi
+  run_suite_for_mode "python" "$PY_MODE_PATH"
 else
   FAIL=$((FAIL + 1))
   echo "FAIL [python] python runtime not found" >&2
@@ -246,7 +251,7 @@ fi
 # 9. No-runtime fail-closed check (neither node nor valid python in PATH)
 NO_RUNTIME_BIN="$FIXTURE_ROOT/noruntime"
 mkdir -p "$NO_RUNTIME_BIN"
-for tool in dirname basename cat echo; do
+for tool in dirname basename; do
   if t_path=$(command -v "$tool" 2>/dev/null); then
     ln -s "$t_path" "$NO_RUNTIME_BIN/$tool" 2>/dev/null || cp "$t_path" "$NO_RUNTIME_BIN/$tool"
   fi
