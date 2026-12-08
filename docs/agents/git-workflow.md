@@ -20,6 +20,24 @@
 
 护栏同时拦截破坏性命令：`git reset --hard`、`git clean -f` / `-fd`、`git branch -D`、`git checkout .`、`git restore .`。
 
+## 开发环境
+
+本项目统一在 **WSL Ubuntu 24.04** 中开发与验收，Windows 侧不再直接执行 git。
+
+- 仓库与 worktree：统一放在 `/mnt/e/CC/projects/KGovern` 与 `/mnt/e/CC/projects/KGovern-<分支>`（业主决定保留 `/mnt/e`，不迁到 WSL 原生 ext4）。
+- 运行时：Ubuntu 自带 `git`、`node`、`python3`，护栏入口按 `node → python → python3 → fail-closed` 的顺序选择。
+- 护栏不再依赖 `cygpath`、`git.exe` 或 `C:\Program Files\...` 等 Windows 专有路径；测试脚本只做 POSIX 路径解析。
+- 换行与权限由 `.gitattributes` 锁定：`*.sh`、`*.py`、`*.mjs`、`*.json`、`*.md` 一律 `eol=lf`。仓库内脚本应以 `100755` 提交。
+
+### 已知限制：跨文件系统（/mnt/e）
+
+仓库位于 DrvFS（`/mnt/e`）而非 WSL 原生 ext4，已确认的差异如下，均已知悉并接受：
+
+1. **可执行位不可靠**：DrvFS 上 `chmod 755` 实际生效为 `777`，git 记录的 `100755` 到工作区会呈现为 `rwxrwxrwx`。脚本仍可执行，但不可依赖文件模式做安全判断。
+2. **I/O 性能**：同一套护栏回归测试在 `/mnt/e` 约 28s，在 ext4 约 18s。
+3. **换行**：Windows 侧若开启 `core.autocrlf=true`，`.sh` 会检出为 CRLF 并报 `bad interpreter`。已用 `.gitattributes` 锁定 `eol=lf`；检出后可用 `git ls-files --eol` 复核。
+4. **不要混用**：同一 worktree 只能由一侧 git 操作。WSL 内不要对 `/mnt/e` 的 worktree 同时运行 Windows Git。
+
 ## 分支与 Worktree
 
 每个研发任务从 `main` 拉独立 Git Worktree 与分支，不共用工作区：

@@ -32,11 +32,6 @@ init_repo "$FEAT_REPO" "feat/T022"
 init_repo "$DETACHED_REPO" "main"
 git -C "$DETACHED_REPO" checkout -q --detach HEAD
 
-MAIN_REPO_NATIVE="$MAIN_REPO"
-if command -v cygpath >/dev/null 2>&1; then
-  MAIN_REPO_NATIVE=$(cygpath -m "$MAIN_REPO")
-fi
-
 PASS=0
 FAIL=0
 SKIP=0
@@ -51,11 +46,9 @@ resolve_node_bin() {
     return 0
   fi
   for cand in \
-    "/d/Program Files/nodejs_v24.12/node.exe" \
-    "/c/Program Files/nodejs/node.exe" \
-    "/c/Program Files (x86)/nodejs/node.exe" \
     "/usr/local/bin/node" \
-    "/usr/bin/node"; do
+    "/usr/bin/node" \
+    "/usr/bin/nodejs"; do
     if [ -x "$cand" ]; then
       printf '%s' "$cand"
       return 0
@@ -215,7 +208,7 @@ run_suite_for_mode() {
   run_hook_case "$mode" "block_git_dir_space_main_push" "$(make_payload "git --git-dir \"$MAIN_REPO/.git\" push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
   run_hook_case "$mode" "block_git_dir_eq_main_push" "$(make_payload "git --git-dir=\"$MAIN_REPO/.git\" push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
   run_hook_case "$mode" "block_env_git_dir_main_push" "$(make_payload "GIT_DIR=\"$MAIN_REPO/.git\" git push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
-  run_hook_case "$mode" "block_env_git_dir_native_main_push" "$(make_payload "GIT_DIR=\"$MAIN_REPO_NATIVE/.git\" git push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
+  run_hook_case "$mode" "block_env_git_dir_from_feat_worktree" "$(make_payload "GIT_DIR=\"$MAIN_REPO/.git\" git push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override" "$FEAT_REPO"
   run_hook_case "$mode" "block_env_C_main_push" "$(make_payload "env -C \"$MAIN_REPO\" git push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
   run_hook_case "$mode" "block_env_chdir_space_main_push" "$(make_payload "env --chdir \"$MAIN_REPO\" git push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
   run_hook_case "$mode" "block_env_chdir_eq_main_push" "$(make_payload "env --chdir=\"$MAIN_REPO\" git push")" 2 "BLOCKED: implicit git push on protected branch" "$path_override"
@@ -256,18 +249,14 @@ PY_EXE=$(python -c "import sys; print(sys.executable)" 2>/dev/null || python3 -c
 if [ -n "$PY_EXE" ]; then
   TMPBIN="$FIXTURE_ROOT/pybin"
   mkdir -p "$TMPBIN"
-  PY_EXE_UNIX="$PY_EXE"
-  if command -v cygpath >/dev/null 2>&1; then
-    PY_EXE_UNIX=$(cygpath -u "$PY_EXE")
-  fi
   cat > "$TMPBIN/python" <<EOF
 #!/usr/bin/env bash
-exec "$PY_EXE_UNIX" "\$@"
+exec "$PY_EXE" "\$@"
 EOF
   chmod +x "$TMPBIN/python"
   GIT_EXE=$(command -v git)
   GIT_DIR_BIN=$(dirname "$GIT_EXE")
-  ln -s "$GIT_EXE" "$TMPBIN/git" 2>/dev/null || cp "$GIT_EXE" "$TMPBIN/git.exe"
+  ln -s "$GIT_EXE" "$TMPBIN/git" 2>/dev/null || cp "$GIT_EXE" "$TMPBIN/git"
   PY_MODE_PATH="$TMPBIN:$GIT_DIR_BIN:/usr/bin:/bin"
   if env PATH="$PY_MODE_PATH" command -v node >/dev/null 2>&1; then
     FAIL=$((FAIL + 1))
@@ -287,10 +276,6 @@ for tool in dirname basename; do
     ln -s "$t_path" "$NO_RUNTIME_BIN/$tool" 2>/dev/null || cp "$t_path" "$NO_RUNTIME_BIN/$tool"
   fi
 done
-if command -v cygpath >/dev/null 2>&1; then
-  cp_path=$(command -v cygpath)
-  ln -s "$cp_path" "$NO_RUNTIME_BIN/cygpath" 2>/dev/null || cp "$cp_path" "$NO_RUNTIME_BIN/cygpath"
-fi
 run_hook_case "no-runtime" "block_no_runtime_fail_closed" '{"tool_input":{"command":"git status"}}' 2 "BLOCKED: no supported runtime" "$NO_RUNTIME_BIN" "$FEAT_REPO"
 
 printf 'SUMMARY: pass=%d fail=%d skip=%d\n' "$PASS" "$FAIL" "$SKIP"
