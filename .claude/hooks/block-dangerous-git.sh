@@ -99,7 +99,6 @@ check_git_segment_node() {
   node -e '
     const { execFileSync } = require("child_process");
     const path = require("path");
-    const fs = require("fs");
     const cmdStr = process.argv[1];
 
     function resolveShellPath(baseDir, target) {
@@ -143,8 +142,7 @@ check_git_segment_node() {
         }
         if (ch === "\\") { escaped = true; continue; }
         if (ch === "\x27" || ch === "\"") { quote = ch; continue; }
-        if (/\s/.test(ch)) { flush(); continue; }
-        if (ch === ";" || ch === "\n" || ch === "|" || ch === "&") {
+        if (ch === ";" || ch === "\n" || ch === "\r" || ch === "|" || ch === "&" || ch === "(" || ch === ")" || ch === "{" || ch === "}") {
           flush();
           if ((ch === "|" && input[i + 1] === "|") || (ch === "&" && input[i + 1] === "&")) {
             i++;
@@ -152,6 +150,7 @@ check_git_segment_node() {
           tokens.push({ type: "sep" });
           continue;
         }
+        if (/\s/.test(ch)) { flush(); continue; }
         cur += ch;
       }
       flush();
@@ -166,6 +165,59 @@ check_git_segment_node() {
       }
       if (seg.length > 0) segments.push(seg);
       return segments;
+    }
+
+    function stripCommandWrappers(seg) {
+      let idx = 0;
+      while (idx < seg.length) {
+        const tok = seg[idx];
+        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+          idx++;
+          continue;
+        }
+        const base = tok.replace(/\\/g, "/").split("/").pop().toLowerCase();
+        if (base === "command") {
+          idx++;
+          while (idx < seg.length && seg[idx].startsWith("-")) {
+            const f = seg[idx];
+            idx++;
+            if (f === "--") break;
+          }
+          continue;
+        }
+        if (base === "env") {
+          idx++;
+          while (idx < seg.length) {
+            const t = seg[idx];
+            if (t === "--") { idx++; break; }
+            if (t === "-u" || t === "--unset" || t === "-C" || t === "--chdir") {
+              idx += 2;
+              continue;
+            }
+            if (t.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) {
+              idx++;
+              continue;
+            }
+            break;
+          }
+          continue;
+        }
+        if (base === "exec" || base === "nohup" || base === "time" || base === "builtin") {
+          idx++;
+          while (idx < seg.length && seg[idx].startsWith("-")) {
+            const f = seg[idx];
+            if ((base === "exec") && (f === "-a")) {
+              idx += 2;
+              continue;
+            }
+            idx++;
+            if (f === "--") break;
+          }
+          continue;
+        }
+        break;
+      }
+      return idx;
     }
 
     function getHeadBranch(repoCwd, gitDirArg) {
@@ -183,14 +235,22 @@ check_git_segment_node() {
       if (!refName) return false;
       let r = refName.trim();
       if (r.startsWith("+")) r = r.slice(1);
-      return r === "main" || r === "master" || r === "refs/heads/main" || r === "refs/heads/master";
+      if (r === "main" || r === "master" || r === "refs/heads/main" || r === "refs/heads/master") return true;
+      if (r === "*" || r === "refs/heads/*" || r.endsWith("/*")) return true;
+      return false;
+    }
+
+    function isDotPath(tok) {
+      if (tok === "." || tok === "./" || tok === ".\\") return true;
+      return /^(\.\/|\.\\)+$/.test(tok);
     }
 
     function checkPush(args, repoCwd, gitDirArg) {
-      const valueFlags = new Set(["-o", "--push-option", "--receive-pack", "--exec", "--repo"]);
+      const valueFlags = new Set(["-o", "--push-option", "--receive-pack", "--exec"]);
       const positional = [];
       let hasDelete = false;
       let hasAllOrMirror = false;
+      let hasRepoFlag = false;
 
       for (let i = 0; i < args.length; i++) {
         const a = args[i];
@@ -220,11 +280,20 @@ check_git_segment_node() {
           hasAllOrMirror = true;
           continue;
         }
+        if (a === "--repo") {
+          hasRepoFlag = true;
+          i++;
+          continue;
+        }
+        if (a.startsWith("--repo=")) {
+          hasRepoFlag = true;
+          continue;
+        }
         if (valueFlags.has(a)) {
           i++;
           continue;
         }
-        if (a.startsWith("--push-option=") || a.startsWith("--receive-pack=") || a.startsWith("--exec=") || a.startsWith("--repo=")) {
+        if (a.startsWith("--push-option=") || a.startsWith("--receive-pack=") || a.startsWith("--exec=")) {
           continue;
         }
         if (a.startsWith("-")) {
@@ -238,7 +307,7 @@ check_git_segment_node() {
         process.exit(2);
       }
 
-      const refspecs = positional.slice(1);
+      const refspecs = hasRepoFlag ? positional : positional.slice(1);
       if (refspecs.length === 0) {
         const headBranch = getHeadBranch(repoCwd, gitDirArg);
         if (headBranch === "main" || headBranch === "master" || headBranch === null) {
@@ -257,6 +326,10 @@ check_git_segment_node() {
           console.error(`force push refspec \x27${rs}\x27 is forbidden`);
           process.exit(2);
         }
+        if (rs === ":") {
+          console.error("matching push refspec \x27:\x27 may affect protected branches");
+          process.exit(2);
+        }
         if (rs.includes(":")) {
           const colonIdx = rs.indexOf(":");
           const src = rs.slice(0, colonIdx);
@@ -265,16 +338,36 @@ check_git_segment_node() {
             console.error(`push target \x27${rs}\x27 targets protected branch`);
             process.exit(2);
           }
-          if (dst === "" && src !== "" && isProtectedRef(src)) {
-            console.error(`push refspec \x27${rs}\x27 targets protected branch`);
-            process.exit(2);
+          if (dst === "HEAD") {
+            const headBranch = getHeadBranch(repoCwd, gitDirArg);
+            if (headBranch === "main" || headBranch === "master" || headBranch === null) {
+              console.error(`push target \x27${rs}\x27 resolves to protected or unknown HEAD`);
+              process.exit(2);
+            }
+          }
+          if (dst === "" && src !== "") {
+            if (isProtectedRef(src)) {
+              console.error(`push refspec \x27${rs}\x27 targets protected branch`);
+              process.exit(2);
+            }
+            if (src === "HEAD") {
+              const headBranch = getHeadBranch(repoCwd, gitDirArg);
+              if (headBranch === "main" || headBranch === "master" || headBranch === null) {
+                console.error(`push refspec \x27${rs}\x27 targets protected or unknown HEAD`);
+                process.exit(2);
+              }
+            }
           }
         } else {
           if (isProtectedRef(rs)) {
             console.error(`push target \x27${rs}\x27 is a protected branch`);
             process.exit(2);
           }
-          if (rs === "HEAD" && !hasDelete) {
+          if (rs === "HEAD") {
+            if (hasDelete) {
+              console.error("deleting remote HEAD or current branch via \x27--delete HEAD\x27 is forbidden");
+              process.exit(2);
+            }
             const headBranch = getHeadBranch(repoCwd, gitDirArg);
             if (headBranch === "main" || headBranch === "master" || headBranch === null) {
               console.error("pushing HEAD while on protected or unknown branch is forbidden");
@@ -285,11 +378,37 @@ check_git_segment_node() {
       }
     }
 
+    function checkBranch(subArgs) {
+      let hasDelete = false;
+      let hasForce = false;
+      for (const a of subArgs) {
+        if (a === "--") break;
+        if (a === "-D") {
+          console.error("git branch -D is forbidden");
+          process.exit(2);
+        }
+        if (a === "--delete" || a === "-d") hasDelete = true;
+        if (a === "--force" || a === "-f") hasForce = true;
+        if (a.startsWith("-") && !a.startsWith("--") && a.length > 2) {
+          const flags = a.slice(1);
+          if (flags.includes("D")) {
+            console.error(`git branch ${a} is forbidden`);
+            process.exit(2);
+          }
+          if (flags.includes("d")) hasDelete = true;
+          if (flags.includes("f")) hasForce = true;
+        }
+      }
+      if (hasDelete && hasForce) {
+        console.error("git branch --delete --force (-df) is forbidden");
+        process.exit(2);
+      }
+    }
+
     let currentCwd = process.cwd();
     const segments = splitShellCommands(cmdStr);
     for (const seg of segments) {
-      let idx = 0;
-      while (idx < seg.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(seg[idx])) idx++;
+      const idx = stripCommandWrappers(seg);
       if (idx >= seg.length) continue;
       const bin = seg[idx].replace(/\\/g, "/").split("/").pop().toLowerCase();
       if (bin === "cd" && idx + 1 < seg.length && !seg[idx + 1].startsWith("-")) {
@@ -306,6 +425,11 @@ check_git_segment_node() {
         if (tok === "-C" && i + 1 < seg.length) {
           repoCwd = resolveShellPath(repoCwd, seg[i + 1]);
           i += 2;
+          continue;
+        }
+        if (tok.startsWith("-C") && tok.length > 2) {
+          repoCwd = resolveShellPath(repoCwd, tok.slice(2));
+          i++;
           continue;
         }
         if (tok === "--git-dir" && i + 1 < seg.length) {
@@ -341,23 +465,21 @@ check_git_segment_node() {
         }
       } else if (sub === "clean") {
         for (const a of subArgs) {
+          if (a === "--") break;
           if (a === "--force" || (a.startsWith("-") && !a.startsWith("--") && a.slice(1).includes("f"))) {
             console.error(`git clean ${a} is forbidden`);
             process.exit(2);
           }
         }
       } else if (sub === "branch") {
-        if (subArgs.includes("-D")) {
-          console.error("git branch -D is forbidden");
-          process.exit(2);
-        }
+        checkBranch(subArgs);
       } else if (sub === "checkout") {
-        if (subArgs.includes(".")) {
+        if (subArgs.some(isDotPath)) {
           console.error("git checkout . is forbidden");
           process.exit(2);
         }
       } else if (sub === "restore") {
-        if (subArgs.includes(".")) {
+        if (subArgs.some(isDotPath)) {
           console.error("git restore . is forbidden");
           process.exit(2);
         }
@@ -371,7 +493,7 @@ check_git_segment_python() {
   local py_bin="$1"
   local cmd_str="$2"
   "$py_bin" -c '
-import os, re, shlex, subprocess, sys
+import os, re, subprocess, sys
 
 cmd_str = sys.argv[1]
 
@@ -384,25 +506,118 @@ def resolve_shell_path(base_dir, target):
     return os.path.abspath(os.path.join(base_dir, target))
 
 def split_segments(s):
-    lex = shlex.shlex(s, posix=True)
-    lex.whitespace_split = True
-    lex.commenters = ""
     tokens = []
-    buf = []
-    for tok in lex:
-        parts = re.split(r"(\|\||&&|;|\||\n)", tok)
-        for p in parts:
-            if not p:
-                continue
-            if p in ("||", "&&", ";", "|", "\n"):
-                if buf:
-                    tokens.append(buf)
-                    buf = []
+    cur = []
+    quote = None
+    escaped = False
+    def flush():
+        if cur:
+            tokens.append(("word", "".join(cur)))
+            cur.clear()
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if escaped:
+            cur.append(ch)
+            escaped = False
+            i += 1
+            continue
+        if quote == "\x27":
+            if ch == "\x27":
+                quote = None
             else:
-                buf.append(p)
-    if buf:
-        tokens.append(buf)
-    return tokens
+                cur.append(ch)
+            i += 1
+            continue
+        if quote == "\"":
+            if ch == "\\":
+                escaped = True
+            elif ch == "\"":
+                quote = None
+            else:
+                cur.append(ch)
+            i += 1
+            continue
+        if ch == "\\":
+            escaped = True
+            i += 1
+            continue
+        if ch in ("\x27", "\""):
+            quote = ch
+            i += 1
+            continue
+        if ch in (";", "\n", "\r", "|", "&", "(", ")", "{", "}"):
+            flush()
+            if (ch == "|" and i + 1 < n and s[i + 1] == "|") or (ch == "&" and i + 1 < n and s[i + 1] == "&"):
+                i += 1
+            tokens.append(("sep", ""))
+            i += 1
+            continue
+        if ch.isspace():
+            flush()
+            i += 1
+            continue
+        cur.append(ch)
+        i += 1
+    flush()
+    segments = []
+    seg = []
+    for kind, val in tokens:
+        if kind == "sep":
+            if seg:
+                segments.append(seg)
+                seg = []
+        else:
+            seg.append(val)
+    if seg:
+        segments.append(seg)
+    return segments
+
+def strip_command_wrappers(seg):
+    idx = 0
+    while idx < len(seg):
+        tok = seg[idx]
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tok):
+            idx += 1
+            continue
+        base = os.path.basename(tok.replace("\\", "/")).lower()
+        if base == "command":
+            idx += 1
+            while idx < len(seg) and seg[idx].startswith("-"):
+                f = seg[idx]
+                idx += 1
+                if f == "--":
+                    break
+            continue
+        if base == "env":
+            idx += 1
+            while idx < len(seg):
+                t = seg[idx]
+                if t == "--":
+                    idx += 1
+                    break
+                if t in ("-u", "--unset", "-C", "--chdir"):
+                    idx += 2
+                    continue
+                if t.startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", t):
+                    idx += 1
+                    continue
+                break
+            continue
+        if base in ("exec", "nohup", "time", "builtin"):
+            idx += 1
+            while idx < len(seg) and seg[idx].startswith("-"):
+                f = seg[idx]
+                if base == "exec" and f == "-a":
+                    idx += 2
+                    continue
+                idx += 1
+                if f == "--":
+                    break
+            continue
+        break
+    return idx
 
 def get_head_branch(repo_cwd, git_dir_arg):
     try:
@@ -421,13 +636,23 @@ def is_protected_ref(ref_name):
     r = ref_name.strip()
     if r.startswith("+"):
         r = r[1:]
-    return r in ("main", "master", "refs/heads/main", "refs/heads/master")
+    if r in ("main", "master", "refs/heads/main", "refs/heads/master"):
+        return True
+    if r in ("*", "refs/heads/*") or r.endswith("/*"):
+        return True
+    return False
+
+def is_dot_path(tok):
+    if tok in (".", "./", ".\\"):
+        return True
+    return bool(re.match(r"^(\./|\.\\)+$", tok))
 
 def check_push(args, repo_cwd, git_dir_arg):
-    value_flags = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
+    value_flags = {"-o", "--push-option", "--receive-pack", "--exec"}
     positional = []
     has_delete = False
     has_all_or_mirror = False
+    has_repo_flag = False
     i = 0
     while i < len(args):
         a = args[i]
@@ -448,10 +673,18 @@ def check_push(args, repo_cwd, git_dir_arg):
             has_all_or_mirror = True
             i += 1
             continue
+        if a == "--repo":
+            has_repo_flag = True
+            i += 2
+            continue
+        if a.startswith("--repo="):
+            has_repo_flag = True
+            i += 1
+            continue
         if a in value_flags:
             i += 2
             continue
-        if a.startswith(("--push-option=", "--receive-pack=", "--exec=", "--repo=")) or a.startswith("-"):
+        if a.startswith(("--push-option=", "--receive-pack=", "--exec=")) or a.startswith("-"):
             i += 1
             continue
         positional.append(a)
@@ -459,7 +692,7 @@ def check_push(args, repo_cwd, git_dir_arg):
     if has_all_or_mirror:
         print("pushing --all or --mirror may affect protected branches", file=sys.stderr)
         sys.exit(2)
-    refspecs = positional[1:]
+    refspecs = positional if has_repo_flag else positional[1:]
     if not refspecs:
         head_branch = get_head_branch(repo_cwd, git_dir_arg)
         if head_branch in ("main", "master", None):
@@ -473,20 +706,66 @@ def check_push(args, repo_cwd, git_dir_arg):
         if rs.startswith("+"):
             print(f"force push refspec {rs!r} is forbidden", file=sys.stderr)
             sys.exit(2)
+        if rs == ":":
+            print("matching push refspec \x27:\x27 may affect protected branches", file=sys.stderr)
+            sys.exit(2)
         if ":" in rs:
             src, dst = rs.split(":", 1)
-            if is_protected_ref(dst) or (dst == "" and src != "" and is_protected_ref(src)):
+            if is_protected_ref(dst):
                 print(f"push target {rs!r} targets protected branch", file=sys.stderr)
                 sys.exit(2)
+            if dst == "HEAD":
+                head_branch = get_head_branch(repo_cwd, git_dir_arg)
+                if head_branch in ("main", "master", None):
+                    print(f"push target {rs!r} resolves to protected or unknown HEAD", file=sys.stderr)
+                    sys.exit(2)
+            if dst == "" and src != "":
+                if is_protected_ref(src):
+                    print(f"push refspec {rs!r} targets protected branch", file=sys.stderr)
+                    sys.exit(2)
+                if src == "HEAD":
+                    head_branch = get_head_branch(repo_cwd, git_dir_arg)
+                    if head_branch in ("main", "master", None):
+                        print(f"push refspec {rs!r} targets protected or unknown HEAD", file=sys.stderr)
+                        sys.exit(2)
         else:
             if is_protected_ref(rs):
                 print(f"push target {rs!r} is a protected branch", file=sys.stderr)
                 sys.exit(2)
-            if rs == "HEAD" and not has_delete:
+            if rs == "HEAD":
+                if has_delete:
+                    print("deleting remote HEAD or current branch via \x27--delete HEAD\x27 is forbidden", file=sys.stderr)
+                    sys.exit(2)
                 head_branch = get_head_branch(repo_cwd, git_dir_arg)
                 if head_branch in ("main", "master", None):
                     print("pushing HEAD while on protected or unknown branch is forbidden", file=sys.stderr)
                     sys.exit(2)
+
+def check_branch(sub_args):
+    has_delete = False
+    has_force = False
+    for a in sub_args:
+        if a == "--":
+            break
+        if a == "-D":
+            print("git branch -D is forbidden", file=sys.stderr)
+            sys.exit(2)
+        if a in ("--delete", "-d"):
+            has_delete = True
+        if a in ("--force", "-f"):
+            has_force = True
+        if a.startswith("-") and not a.startswith("--") and len(a) > 2:
+            flags = a[1:]
+            if "D" in flags:
+                print(f"git branch {a} is forbidden", file=sys.stderr)
+                sys.exit(2)
+            if "d" in flags:
+                has_delete = True
+            if "f" in flags:
+                has_force = True
+    if has_delete and has_force:
+        print("git branch --delete --force (-df) is forbidden", file=sys.stderr)
+        sys.exit(2)
 
 current_cwd = os.getcwd()
 try:
@@ -496,9 +775,7 @@ except Exception:
     sys.exit(2)
 
 for seg in segments:
-    idx = 0
-    while idx < len(seg) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", seg[idx]):
-        idx += 1
+    idx = strip_command_wrappers(seg)
     if idx >= len(seg):
         continue
     bin_name = os.path.basename(seg[idx].replace("\\", "/")).lower()
@@ -515,6 +792,10 @@ for seg in segments:
         if tok == "-C" and i + 1 < len(seg):
             repo_cwd = resolve_shell_path(repo_cwd, seg[i + 1])
             i += 2
+            continue
+        if tok.startswith("-C") and len(tok) > 2:
+            repo_cwd = resolve_shell_path(repo_cwd, tok[2:])
+            i += 1
             continue
         if tok == "--git-dir" and i + 1 < len(seg):
             git_dir_arg = resolve_shell_path(repo_cwd, seg[i + 1])
@@ -542,16 +823,17 @@ for seg in segments:
         sys.exit(2)
     elif sub == "clean":
         for a in sub_args:
+            if a == "--":
+                break
             if a == "--force" or (a.startswith("-") and not a.startswith("--") and "f" in a[1:]):
                 print(f"git clean {a} is forbidden", file=sys.stderr)
                 sys.exit(2)
-    elif sub == "branch" and "-D" in sub_args:
-        print("git branch -D is forbidden", file=sys.stderr)
-        sys.exit(2)
-    elif sub == "checkout" and "." in sub_args:
+    elif sub == "branch":
+        check_branch(sub_args)
+    elif sub == "checkout" and any(is_dot_path(a) for a in sub_args):
         print("git checkout . is forbidden", file=sys.stderr)
         sys.exit(2)
-    elif sub == "restore" and "." in sub_args:
+    elif sub == "restore" and any(is_dot_path(a) for a in sub_args):
         print("git restore . is forbidden", file=sys.stderr)
         sys.exit(2)
 sys.exit(0)
