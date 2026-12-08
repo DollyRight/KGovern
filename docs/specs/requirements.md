@@ -1,9 +1,9 @@
 > 迁移日期：2026-12-08；来源：Issue Monitor home/research；本文件为规范基线（SDD 可追溯）。
 
-# KGovern 需求基线（草案）
+# KGovern 需求基线
 
-状态：grill me with docs 进行中。第一章已有业主答复，其余章节待过。
-依据：`research/decisions.md`（D1–D7、P1–P3、R1）、`research/reading-notes.md`。
+状态：已定稿（2026-12-08）。31 条对齐清单关 30，剩 F2（TerminusDB 整库导出含历史版本 PoC）归 M1 工程，不阻塞开工。第六章 DoD、第七章里程碑、第八章部署的量化值暂定、可改。
+依据：`docs/specs/decisions.md`、`docs/specs/alignment-checklist.md`。
 
 ---
 

@@ -38,7 +38,7 @@ KGovern/
 │       │   └── relational/       #   PostgreSQL 适配
 │       └── storage/              # 存储层：连接与驱动
 ├── modules/                      # 用户业务本体包（用户自建，平台不预置）
-│   └── core/                     #   ← 注意：内置三模块不放这里
+│   └── business/                 #   ← 用户业务本体；内置三模块不放这里（不叫 core，见下）
 ├── core_builtin/                 # 平台内置三模块（与 modules/* 严格分离）
 │   ├── core/                     #   抽象内核：顶层类/标识/机制基类，无业务词
 │   ├── annotation/               #   48560 标注能力 + 48563 §9 标注元数据 4 项
@@ -54,6 +54,9 @@ KGovern/
 2. **deploy 初始化脚本**：`deploy/init` 按基线 `第八章:1536` 声明「导入内置三模块 core/annotation/metadata」。
 
 ## 待 Designer 定稿的点
-- `core_builtin/` 命名是否改 `builtin/` 或 `platform_modules/`（避免与用户 `modules/core` 混淆）。
+- `core_builtin/` 与 `modules/business/` 命名是否再调整（已消除 `core` 一名三义：用户业务本体目录不叫 `core`）。
 - 前端是否现在预留 `interfaces/web/frontend/`。
 - 各能力在 `application/` 下的文件粒度。
+
+## 命名决议：`core` 唯一含义
+平台"核心"只指 `core_builtin/core/`（抽象内核）。用户业务本体放 `modules/business/`，**不得**再出现名为 `core` 的用户目录——否则 2.10 的 zero-change-core 检查与 grep 断言会把用户目录误判为核心。`src/kgovern/` 下各层代码与 `core_builtin/` 并列，不受此限。
