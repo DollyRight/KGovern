@@ -24,7 +24,12 @@ KGovern/
 ├── README.md
 ├── LICENSE
 ├── docs/
-│   ├── specs/                    # 规范基线（requirements/decisions/alignment/本文件）
+│   ├── README.md                 # docs 索引 + 谁写哪里的地图
+│   ├── agents/                   # 机器约定（setup-matt-pocock-skills 产物：issue-tracker/domain/triage-labels）
+│   ├── specs/                    # 规范基线（requirements/decisions/alignment/本文件）— Issue Monitor 写
+│   ├── adr/                      # 架构决策 0001-…（designer domain-modeling 驱动）— Designer 写，懒建
+│   ├── designs/<TASK-ID>/        # 每任务三件套 spec/design/tasks — Designer 写
+│   ├── verification/<TASK-ID>/   # QA 验收记录（用例/日志/结论）— QA 写
 │   └── guides/                   # 运维手册、部署说明（后续）
 ├── src/
 │   └── kgovern/
@@ -60,3 +65,21 @@ KGovern/
 
 ## 命名决议：`core` 唯一含义
 平台"核心"只指 `core_builtin/core/`（抽象内核）。用户业务本体放 `modules/business/`，**不得**再出现名为 `core` 的用户目录——否则 2.10 的 zero-change-core 检查与 grep 断言会把用户目录误判为核心。`src/kgovern/` 下各层代码与 `core_builtin/` 并列，不受此限。
+
+## docs/ 各目录唯一写入者（一个事实源，不并行写）
+
+| 位置 | 唯一写入 | 读者 |
+|---|---|---|
+| `docs/specs/**` | Issue Monitor | 全员只读 |
+| `GLOSSARY.md`、`docs/adr/**` | Designer（domain-modeling 驱动） | 全员只读 |
+| `docs/designs/<TASK-ID>/**` | Designer | Developer/QA/Reviewer |
+| `docs/verification/<TASK-ID>/**` | QA | PM/Red Teamer |
+| `docs/agents/**` | Backlog Maintainer（跑 setup-matt-pocock-skills 产出） | 全员 |
+| `docs/guides/**` | 后置（暂空） | 全员 |
+
+Developer 不写 docs（只写代码+PR）；Code Reviewer / Red Teamer 的结论进群聊与 PR，不进 docs。
+
+## GLOSSARY 与 ADR 落地约定（对齐 mattpocock/skills 原文）
+- **`GLOSSARY.md` 放仓库根**（单上下文默认位，见 `setup-matt-pocock-skills/domain.md`）；由 domain-modeling 懒创建，首条术语解析时才建。
+- **`docs/adr/`** 只放"难回退 + 费解 + 真实权衡"三条同时成立的架构决策；一段话即可；决策变更时新 ADR 列旧做法进 Considered Options 并删旧 ADR（git 留档），不并存；编号扫目录取最大+1。见 `domain-modeling/ADR-FORMAT.md`。
+- **`docs/agents/`** 三件（issue-tracker/domain/triage-labels）由 Backlog Maintainer 跑 `setup-matt-pocock-skills` 生成；tracker 选「Other：本地任务表 `TASKS.md`」。
