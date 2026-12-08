@@ -1,0 +1,58 @@
+# Git Workflow
+
+分支、推送与合并的约定。所有 bot 与人都按此执行；护栏脚本是它的机器执行体。
+
+## 分支保护
+
+`main` 受保护：
+
+- 禁止直推 `main` / `master`。
+- 禁止一切 force 推送：`--force`、`-f`、`--force-with-lease`、`--force-if-includes`，以及 refspec 的 `+` 前缀（如 `git push origin +feat/x`）。
+- force 判定与 flag 位置无关：`git push origin main --force` 与 `git push --force origin main` 同样拦截。
+- 目标为 `main`/`master` 的所有写法都拦截：`origin main`、`refs/heads/main`、`HEAD:main`、`*:main`、`:main`、`--delete main`。
+- 隐式目标同样拦截：当前 `HEAD` 在 `main`/`master` 时执行裸 `git push` 或 `git push origin`。
+- 不误伤：分支名含 `main` 子串的 feature 分支（如 `feat/fix-main-panel`、`domain-model-main`）正常放行。
+
+机器执行体：
+
+- `.claude/hooks/block-dangerous-git.sh`
+- `.claude/settings.json`（PreToolUse 钩子绑定）
+
+护栏同时拦截破坏性命令：`git reset --hard`、`git clean -f` / `-fd`、`git branch -D`、`git checkout .`、`git restore .`。
+
+## 分支与 Worktree
+
+每个研发任务从 `main` 拉独立 Git Worktree 与分支，不共用工作区：
+
+| 类型 | 命名 | 例 |
+|---|---|---|
+| 功能 | `feat/T<NNN>-<slug>` | `feat/T001-terminusdb-poc` |
+| 缺陷修复 | `fix/T<NNN>-<slug>` | `fix/T005-evidence-chain` |
+| 基建维护 | `chore/<slug>` | `chore/git-guardrails` |
+
+分支名中的 `<NNN>` 必须与 `TASKS.md` 的 Task ID 一致，便于从分支反查任务。
+
+## PR 流程
+
+1. Developer 在分支上完成实现与单元测试。
+2. QA 独立验收（按任务的 `Verification` 逐条跑），Code Reviewer 做 Standards / Spec 两轴评审。
+3. 两项都通过后，Developer 推送分支，按 `pr` skill 模板提 PR（Summary / Evidence / Merge Danger）。
+4. Developer 向 Backlog Maintainer 更新 `TASKS.md` 的 `Branch` / `Worktree` / `Commit SHA` / `PR URL` 字段。
+
+推送分支本身是允许的：护栏只拦 `main` 直推与 force，普通 `git push origin feat/T001-terminusdb-poc` 放行。
+
+## 合并权限
+
+所有 bot 禁止执行 merge。PR 只由业主最终验收后合并。
+
+需要业主决策的合并点：冲突、CI 红、评审有异议、或超出任务 `Verification` 范围的改动。
+
+## 文档与规范的提交
+
+`docs/agents/`、`docs/specs/` 这类纯文档变更，可由对应目录的唯一写入者直接提交到 `main`（不涉及代码、不经 QA 与 CR）。涉及代码的变更一律走上面的分支与 PR 流程。
+
+## 相关位置
+
+- 任务表：`C:\Users\Administrator\.orca\rnd-backlog\TASKS.md`（仓库外，Backlog Maintainer 唯一写入）
+- 每任务产物：`docs/designs/<TASK-ID>/`（spec / design / tasks）
+- 每任务验收记录：`docs/verification/<TASK-ID>/`
