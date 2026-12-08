@@ -22,21 +22,22 @@
 
 ## 开发环境
 
-本项目统一在 **WSL Ubuntu 24.04** 中开发与验收，Windows 侧不再直接执行 git。
+研发统一在 WSL Ubuntu 24.04 中进行。仓库保留在 `/mnt/e`（DrvFS），业主决定不迁入 WSL 原生 ext4；跨文件系统的限制见下节。
 
-- 仓库与 worktree：统一放在 `/mnt/e/CC/projects/KGovern` 与 `/mnt/e/CC/projects/KGovern-<分支>`（业主决定保留 `/mnt/e`，不迁到 WSL 原生 ext4）。
-- 运行时：Ubuntu 自带 `git`、`node`、`python3`，护栏入口按 `node → python → python3 → fail-closed` 的顺序选择。
-- 护栏不再依赖 `cygpath`、`git.exe` 或 `C:\Program Files\...` 等 Windows 专有路径；测试脚本只做 POSIX 路径解析。
-- 换行与权限由 `.gitattributes` 锁定：`*.sh`、`*.py`、`*.mjs`、`*.json`、`*.md` 一律 `eol=lf`。仓库内脚本应以 `100755` 提交。
+- 主仓：`/mnt/e/CC/projects/KGovern`，分支 `main`。
+- 任务 worktree：`/mnt/e/CC/projects/KGovern-<分支名>`，每个分支一个。
+- 运行时：Ubuntu 自带 `git`、`node`、`python3`。护栏入口按 `node → python → python3` 选择运行时，全部不可用时 fail-closed（exit 2）。
+- 护栏与测试不依赖 Windows 专有路径（`cygpath`、`git.exe`、`C:\Program Files\...`），只做 POSIX 路径处理。
+- 脚本以 `100755` 入库。`.gitattributes` 将 `*.sh`、`*.py`、`*.mjs`、`*.json`、`*.md` 锁定为 `eol=lf`；检出后用 `git ls-files --eol` 复核。
 
 ### 已知限制：跨文件系统（/mnt/e）
 
-仓库位于 DrvFS（`/mnt/e`）而非 WSL 原生 ext4，已确认的差异如下，均已知悉并接受：
+DrvFS 与 WSL 原生 ext4 行为不同，以下限制已知悉并接受：
 
-1. **可执行位不可靠**：DrvFS 上 `chmod 755` 实际生效为 `777`，git 记录的 `100755` 到工作区会呈现为 `rwxrwxrwx`。脚本仍可执行，但不可依赖文件模式做安全判断。
-2. **I/O 性能**：同一套护栏回归测试在 `/mnt/e` 约 28s，在 ext4 约 18s。
-3. **换行**：Windows 侧若开启 `core.autocrlf=true`，`.sh` 会检出为 CRLF 并报 `bad interpreter`。已用 `.gitattributes` 锁定 `eol=lf`；检出后可用 `git ls-files --eol` 复核。
-4. **不要混用**：同一 worktree 只能由一侧 git 操作。WSL 内不要对 `/mnt/e` 的 worktree 同时运行 Windows Git。
+1. **可执行位不可靠**：DrvFS 上 `chmod 755` 显示为 `777`。脚本仍可执行，但不得依据文件模式做安全判断。
+2. **I/O 较慢**：护栏回归测试在 `/mnt/e` 约 28 秒，在 ext4 约 18 秒（Developer 实测）。
+3. **换行**：若 Windows 侧 `core.autocrlf=true`，`.sh` 可能检出为 CRLF 并报 `bad interpreter`。`.gitattributes` 已锁定 `eol=lf` 以规避；发现异常时先用 `git ls-files --eol` 确认。
+4. **不混用 Git**：同一 worktree 只由 WSL 内的 git 操作，开发、验收与提交都在 WSL 内完成。不在 Windows 侧对 `/mnt/e` 下的 worktree 执行 git 命令。
 
 ## 分支与 Worktree
 
