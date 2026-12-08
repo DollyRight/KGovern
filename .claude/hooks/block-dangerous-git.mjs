@@ -455,7 +455,7 @@ for (const seg of segments) {
     currentCwd = resolveShellPath(currentCwd, seg[idx + 1]);
     continue;
   }
-  if (bin !== "git" && bin !== "git.exe") continue;
+  if (bin !== "git") continue;
 
   let i = idx + 1;
   let repoCwd = wrappedCwd;

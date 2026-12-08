@@ -407,7 +407,7 @@ for seg in segments:
     if bin_name == "cd" and idx + 1 < len(seg) and not seg[idx + 1].startswith("-"):
         current_cwd = resolve_shell_path(current_cwd, seg[idx + 1])
         continue
-    if bin_name not in ("git", "git.exe"):
+    if bin_name != "git":
         continue
 
     i = idx + 1
