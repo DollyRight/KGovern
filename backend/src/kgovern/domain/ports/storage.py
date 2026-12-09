@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import BinaryIO, Protocol
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from kgovern.domain.models.raw_data import RawData
 
 class BlobStore(Protocol):
     def put(self, content: bytes) -> str: ...
+    def put_stream(self, chunks: Iterable[bytes]) -> tuple[str, int]: ...
     def open(self, content_hash: str) -> BinaryIO: ...
 
 

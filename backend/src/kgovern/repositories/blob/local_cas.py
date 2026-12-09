@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 import hashlib
 import io
 import os
@@ -26,13 +27,23 @@ class LocalCasBlobStore:
         return self.root / normalized[:2] / normalized[2:]
 
     def put(self, content: bytes) -> str:
-        content_hash = hashlib.sha256(content).hexdigest()
+        content_hash, _ = self.put_stream((content,))
+        return content_hash
+
+    def put_stream(self, chunks: Iterable[bytes]) -> tuple[str, int]:
+        hasher = hashlib.sha256()
+        total_size = 0
+        with tempfile.NamedTemporaryFile(dir=self.root, delete=False) as stream:
+            temporary = Path(stream.name)
+            for chunk in chunks:
+                if chunk:
+                    hasher.update(chunk)
+                    total_size += len(chunk)
+                    stream.write(chunk)
+            stream.flush()
+        content_hash = hasher.hexdigest()
         destination = self.path_for(content_hash)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write(content)
-            stream.flush()
         try:
             try:
                 os.link(temporary, destination)
@@ -42,7 +53,7 @@ class LocalCasBlobStore:
                         raise ValueError("Stored blob hash mismatch")
         finally:
             temporary.unlink(missing_ok=True)
-        return content_hash
+        return content_hash, total_size
 
     def open(self, content_hash: str) -> io.BufferedReader:
         return self.path_for(content_hash).open("rb")

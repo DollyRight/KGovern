@@ -5,7 +5,11 @@ from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
 from kgovern.application.dataset.service import DatasetService
-from kgovern.application.ingestion.service import IngestionService, RawDataNotFoundError
+from kgovern.application.ingestion.service import (
+    IngestionService,
+    RawDataNotFoundError,
+    UploadSessionError,
+)
 from kgovern.application.ontology.management import (
     OntologyConflictError,
     OntologyManagementService,
@@ -14,12 +18,16 @@ from kgovern.application.ontology.management import (
 )
 from kgovern.application.ontology.service import OntologyService
 from kgovern.domain.models.ontology import OntologyLayout, OntologySchema
+from kgovern.domain.models.raw_data import ArchiveStatus, ParseStatus
 from kgovern.domain.modules.engine import ModuleError, ModuleManifest
 from kgovern.domain.ontology.codec import RdfFormat
 from kgovern.domain.ontology.impact import ExtractionTemplateRef, GraphFact
+from kgovern.domain.ports.parser import ParserRegistry
 from kgovern.repositories.blob.local_cas import LocalCasBlobStore
 from kgovern.repositories.memory.ontology_repo import InMemoryOntologyRepository
 from kgovern.repositories.memory.raw_data_repo import InMemoryRawDataRepository
+from kgovern.repositories.parsers.csv_table import CsvTableParser
+from kgovern.repositories.parsers.plain_text import PlainTextParser
 
 
 class DatasetExport(BaseModel):
@@ -71,11 +79,61 @@ class SaveLayoutRequest(BaseModel):
     actor_id: str
 
 
-def create_app(root: Path | None = None, blob_root: Path | None = None) -> FastAPI:
+class AssignOwnershipRequest(BaseModel):
+    business_object_id: str
+    actor_id: str
+    department_id: str | None = None
+    reason: str = ""
+
+
+class ParseRequest(BaseModel):
+    actor_id: str = "system"
+    preferred_parser: str | None = None
+
+
+class CorrectArtifactRequest(BaseModel):
+    unit_id: str
+    new_text: str
+    actor_id: str
+    reason: str = ""
+
+
+class InitUploadRequest(BaseModel):
+    filename: str
+    total_size: int
+    total_chunks: int
+    department_id: str | None = None
+    business_object_id: str | None = None
+    declared_media_type: str | None = None
+    uploader_id: str | None = None
+    overwrite: bool = False
+
+
+def _default_parser_registry() -> ParserRegistry:
+    registry = ParserRegistry()
+    registry.load_entry_points()
+    if registry.get("plain_text") is None:
+        registry.register(PlainTextParser())
+    if registry.get("csv_table") is None:
+        registry.register(CsvTableParser())
+    return registry
+
+
+def create_app(
+    root: Path | None = None,
+    blob_root: Path | None = None,
+    parser_registry: ParserRegistry | None = None,
+) -> FastAPI:
     root = root or Path(__file__).resolve().parents[5]
     ontology = OntologyService.from_directories(root / "builtins")
     ontologies = OntologyManagementService(InMemoryOntologyRepository())
-    ingestion = IngestionService(InMemoryRawDataRepository(), LocalCasBlobStore(blob_root or root / ".kgovern" / "blobs"))
+    storage_base = blob_root or root / ".kgovern" / "blobs"
+    ingestion = IngestionService(
+        InMemoryRawDataRepository(),
+        LocalCasBlobStore(storage_base),
+        parser_registry=parser_registry or _default_parser_registry(),
+        staging_root=storage_base.parent / "staging",
+    )
     datasets = DatasetService()
     app = FastAPI()
 
@@ -99,11 +157,91 @@ def create_app(root: Path | None = None, blob_root: Path | None = None) -> FastA
             raise HTTPException(status_code=404, detail=str(error)) from error
 
     @app.post("/api/raw-data", status_code=201)
-    async def upload(file: UploadFile = File(), overwrite: bool = False) -> dict:
+    async def upload(
+        file: UploadFile = File(),
+        overwrite: bool = False,
+        department_id: str | None = None,
+        business_object_id: str | None = None,
+        declared_media_type: str | None = None,
+        uploader_id: str | None = None,
+    ) -> dict:
         try:
-            return ingestion.upload(file.filename or "", await file.read(), overwrite=overwrite).model_dump(mode="json")
+            return ingestion.upload(
+                file.filename or "",
+                await file.read(),
+                overwrite=overwrite,
+                department_id=department_id,
+                business_object_id=business_object_id,
+                declared_media_type=declared_media_type,
+                uploader_id=uploader_id,
+            ).model_dump(mode="json")
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @app.get("/api/raw-data")
+    def list_raw_data(
+        archive_status: ArchiveStatus | None = None,
+        department_id: str | None = None,
+        business_object_id: str | None = None,
+        parse_status: ParseStatus | None = None,
+        uploader_id: str | None = None,
+        include_deleted: bool = False,
+    ) -> list[dict]:
+        return [
+            item.model_dump(mode="json")
+            for item in ingestion.list_raw_data(
+                archive_status=archive_status,
+                department_id=department_id,
+                business_object_id=business_object_id,
+                parse_status=parse_status,
+                uploader_id=uploader_id,
+                include_deleted=include_deleted,
+            )
+        ]
+
+    @app.post("/api/raw-data/uploads", status_code=201)
+    def init_resumable_upload(request: InitUploadRequest) -> dict:
+        try:
+            return ingestion.init_resumable_upload(**request.model_dump()).model_dump(mode="json")
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @app.get("/api/raw-data/uploads/{session_id}")
+    def get_upload_session(session_id: str) -> dict:
+        try:
+            return ingestion.get_upload_session(session_id).model_dump(mode="json")
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+
+    @app.put("/api/raw-data/uploads/{session_id}/chunks/{chunk_index}")
+    async def upload_chunk(session_id: str, chunk_index: int, file: UploadFile = File()) -> dict:
+        try:
+            return ingestion.upload_chunk(session_id, chunk_index, await file.read()).model_dump(mode="json")
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+        except UploadSessionError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+    @app.post("/api/raw-data/uploads/{session_id}/complete", status_code=201)
+    def complete_resumable_upload(session_id: str) -> dict:
+        try:
+            return ingestion.complete_resumable_upload(session_id).model_dump(mode="json")
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+        except UploadSessionError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+    @app.get("/api/parsers")
+    def list_parsers() -> list[dict]:
+        return [
+            {
+                "name": plugin.name,
+                "version": plugin.version,
+                "tier": plugin.tier,
+                "supported_media_types": list(plugin.supported_media_types),
+            }
+            for plugin in ingestion.parser_registry.list_plugins()
+        ]
 
     @app.get("/api/raw-data/{item_id}")
     def get_raw_data(item_id: str, include_deleted: bool = False) -> dict:
@@ -125,6 +263,57 @@ def create_app(root: Path | None = None, blob_root: Path | None = None) -> FastA
             return ingestion.soft_delete(item_id, actor_id=request.actor_id, reason=request.reason).model_dump(mode="json")
         except (RawDataNotFoundError, ValueError) as error:
             raise HTTPException(status_code=404, detail="not_found") from error
+
+    @app.post("/api/raw-data/{item_id}/assign")
+    def assign_raw_data(item_id: str, request: AssignOwnershipRequest) -> dict:
+        try:
+            return ingestion.assign_business_object(
+                item_id,
+                business_object_id=request.business_object_id,
+                actor_id=request.actor_id,
+                department_id=request.department_id,
+                reason=request.reason,
+            ).model_dump(mode="json")
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+
+    @app.get("/api/raw-data/{item_id}/ownership-history")
+    def raw_data_ownership_history(item_id: str) -> list[dict]:
+        try:
+            return [item.model_dump(mode="json") for item in ingestion.ownership_history(item_id)]
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+
+    @app.post("/api/raw-data/{item_id}/parse")
+    def parse_raw_data(item_id: str, request: ParseRequest) -> dict:
+        try:
+            return ingestion.parse_raw_data(
+                item_id, actor_id=request.actor_id, preferred_parser=request.preferred_parser
+            ).model_dump(mode="json")
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+
+    @app.get("/api/raw-data/{item_id}/artifacts")
+    def list_raw_data_artifacts(item_id: str) -> list[dict]:
+        try:
+            return [item.model_dump(mode="json") for item in ingestion.list_artifact_versions(item_id)]
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+
+    @app.post("/api/raw-data/{item_id}/artifacts/correct", status_code=201)
+    def correct_raw_data_artifact(item_id: str, request: CorrectArtifactRequest) -> dict:
+        try:
+            return ingestion.correct_artifact(
+                item_id,
+                unit_id=request.unit_id,
+                new_text=request.new_text,
+                actor_id=request.actor_id,
+                reason=request.reason,
+            ).model_dump(mode="json")
+        except RawDataNotFoundError as error:
+            raise HTTPException(status_code=404, detail="not_found") from error
+        except (ValueError, KeyError) as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
     @app.post("/api/datasets/export")
     def export_dataset(request: DatasetExport) -> dict:
