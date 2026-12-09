@@ -25,6 +25,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/kgovern"]
 
+[project.entry-points."kgovern.parsers"]
+plain_text = "kgovern.repositories.parsers.plain_text:PlainTextParser"
+csv_table = "kgovern.repositories.parsers.csv_table:CsvTableParser"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
