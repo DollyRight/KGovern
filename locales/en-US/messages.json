@@ -1,1 +1,20 @@
-{"app.name":"Knowledge Governance","error.not_found":"Not found"}
+{
+  "app.name": "Knowledge Governance",
+  "error.not_found": "Not found",
+  "ontology.title": "Ontology Canvas",
+  "ontology.mode.readonly": "Read-only",
+  "ontology.mode.edit": "Edit Mode",
+  "ontology.action.toggle_edit": "Switch to Edit",
+  "ontology.action.toggle_readonly": "Return to Read-only",
+  "ontology.action.add_class": "Add Class",
+  "ontology.action.submit_proposal": "Submit Proposal",
+  "ontology.action.save_shared_layout": "Save Team Layout",
+  "ontology.action.reset_layout": "Reset Layout",
+  "ontology.action.clear_focus": "Clear Focus",
+  "ontology.action.toggle_collapse": "Collapse/Expand",
+  "ontology.search.placeholder": "Search classes or labels...",
+  "ontology.filter.namespace": "Namespace filter",
+  "ontology.status.version": "Version",
+  "ontology.status.layout_revision": "Layout Revision",
+  "ontology.status.pending_changes": "Pending Changes"
+}

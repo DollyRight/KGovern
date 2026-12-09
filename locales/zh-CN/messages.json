@@ -1,1 +1,20 @@
-{"app.name":"知识治理平台","error.not_found":"未找到"}
+{
+  "app.name": "知识治理平台",
+  "error.not_found": "未找到",
+  "ontology.title": "本体管理画布",
+  "ontology.mode.readonly": "只读模式",
+  "ontology.mode.edit": "编辑模式",
+  "ontology.action.toggle_edit": "切换到编辑模式",
+  "ontology.action.toggle_readonly": "返回只读模式",
+  "ontology.action.add_class": "新增类",
+  "ontology.action.submit_proposal": "提交变更提案",
+  "ontology.action.save_shared_layout": "保存为团队布局",
+  "ontology.action.reset_layout": "重置为团队布局",
+  "ontology.action.clear_focus": "取消邻域聚焦",
+  "ontology.action.toggle_collapse": "折叠/展开",
+  "ontology.search.placeholder": "搜索类或标签...",
+  "ontology.filter.namespace": "命名空间过滤",
+  "ontology.status.version": "当前版本",
+  "ontology.status.layout_revision": "布局修订",
+  "ontology.status.pending_changes": "待提交变更"
+}
