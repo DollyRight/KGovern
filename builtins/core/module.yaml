@@ -1,0 +1,61 @@
+id: core
+version: 1.0.0
+namespace: "urn:kgovern:schema:core:"
+depends_on: []
+labels:
+  zh-CN: 抽象内核模块
+  en-US: Abstract Core Module
+classes:
+  - name: Entity
+    labels:
+      zh-CN: 实体基类
+      en-US: Base Entity
+    fields:
+      - name: entity_id
+        type: string
+        obligation: M
+        labels: { zh-CN: 唯一标识, en-US: Entity ID }
+      - name: valid_from
+        type: date
+        obligation: O
+        labels: { zh-CN: 生效时间, en-US: Valid From }
+      - name: valid_to
+        type: date
+        obligation: O
+        labels: { zh-CN: 失效时间, en-US: Valid To }
+  - name: Measurement
+    parent: core:Entity
+    labels:
+      zh-CN: 测量多元关系基类
+      en-US: Base Measurement
+    fields:
+      - name: value
+        type: number
+        obligation: M
+        labels: { zh-CN: 测量值, en-US: Value }
+      - name: unit_code
+        type: string
+        obligation: M
+        labels: { zh-CN: 单位编码, en-US: Unit Code }
+      - name: target_ref
+        type: string
+        obligation: M
+        labels: { zh-CN: 被测对象标识, en-US: Target Reference }
+      - name: source_evidence
+        type: string
+        obligation: M
+        labels: { zh-CN: 来源证据, en-US: Source Evidence }
+  - name: Event
+    parent: core:Entity
+    labels:
+      zh-CN: 时间序列事件基类
+      en-US: Base Event
+    fields:
+      - name: occurred_at
+        type: date
+        obligation: M
+        labels: { zh-CN: 发生时间, en-US: Occurred At }
+      - name: subject_ref
+        type: string
+        obligation: M
+        labels: { zh-CN: 关联实体标识, en-US: Subject Reference }

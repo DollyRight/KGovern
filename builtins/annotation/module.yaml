@@ -1,0 +1,63 @@
+id: annotation
+version: 1.0.0
+namespace: "urn:kgovern:schema:annotation:"
+depends_on:
+  - core
+labels:
+  zh-CN: 标注标准模块（GB/T 48560 & GB/T 48563 §9）
+  en-US: Annotation Standard Module
+classes:
+  - name: AnnotationInformation
+    labels:
+      zh-CN: 标注信息元数据
+      en-US: Annotation Information Metadata
+    fields:
+      - name: label
+        type: array
+        obligation: C
+        labels: { zh-CN: 标签, en-US: Label }
+      - name: annotation_mode
+        type: string
+        obligation: C
+        enum:
+          - 人工标注
+          - 自动标注
+          - 半自动标注
+          - 其他
+        labels: { zh-CN: 标注方式, en-US: Annotation Mode }
+      - name: annotation_tool
+        type: string
+        obligation: C
+        labels: { zh-CN: 标注工具, en-US: Annotation Tool }
+      - name: annotator_type
+        type: string
+        obligation: C
+        enum:
+          - 普通标注人员
+          - 专业标注人员
+          - 行业领域专家
+          - 其他
+        labels: { zh-CN: 标注人员类型, en-US: Annotator Type }
+  - name: AnnotationTask
+    parent: core:Entity
+    labels:
+      zh-CN: 标注任务（GB/T 48560）
+      en-US: Annotation Task
+    fields:
+      - name: participant_role
+        type: string
+        obligation: M
+        enum:
+          - 需求方
+          - 执行方
+          - 质检方
+          - 监督方
+        labels: { zh-CN: 参与方角色, en-US: Participant Role }
+      - name: stage
+        type: string
+        obligation: M
+        enum:
+          - 前期准备
+          - 任务实施
+          - 交付验收
+        labels: { zh-CN: 阶段, en-US: Stage }
