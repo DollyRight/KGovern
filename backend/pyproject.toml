@@ -1,0 +1,18 @@
+[project]
+name = "kgovern-t001-poc"
+version = "0.1.0"
+description = "KGovern M1 T001 TerminusDB technical gate PoC"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28.0",
+    "rdflib>=7.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v -s"
