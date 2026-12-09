@@ -1,0 +1,147 @@
+id: metadata
+version: 1.0.0
+namespace: "urn:kgovern:schema:metadata:"
+depends_on:
+  - core
+  - annotation
+labels:
+  zh-CN: 数据集与样本元数据模块（GB/T 48563 §6-§8 & GB/T 48561）
+  en-US: Dataset and Sample Metadata Module
+classes:
+  - name: DatasetMetadata
+    labels:
+      zh-CN: 数据集元数据
+      en-US: Dataset Metadata
+    fields:
+      - name: id
+        type: string
+        obligation: C
+        labels: { zh-CN: 标识, en-US: Identifier }
+      - name: name
+        type: string
+        obligation: M
+        labels: { zh-CN: 名称, en-US: Name }
+      - name: hash_value
+        type: string
+        obligation: M
+        pattern: "^[0-9a-fA-F]{64}$"
+        labels: { zh-CN: 哈希值, en-US: Hash Value }
+      - name: type
+        type: string
+        obligation: M
+        enum:
+          - 通识数据集
+          - 行业通识数据集
+          - 行业专识数据集
+        labels: { zh-CN: 类型, en-US: Type }
+      - name: modality
+        type: array
+        obligation: M
+        labels: { zh-CN: 模态, en-US: Modality }
+      - name: language
+        type: array
+        obligation: O
+        labels: { zh-CN: 语种, en-US: Language }
+      - name: technology
+        type: array
+        obligation: M
+        labels: { zh-CN: 技术, en-US: Technology }
+      - name: task
+        type: array
+        obligation: M
+        labels: { zh-CN: 任务, en-US: Task }
+      - name: phase
+        type: array
+        obligation: M
+        labels: { zh-CN: 阶段, en-US: Phase }
+      - name: storage_footprint
+        type: number
+        obligation: M
+        labels: { zh-CN: 存储占用, en-US: Storage Footprint }
+      - name: sample_number
+        type: integer
+        obligation: M
+        labels: { zh-CN: 样本数量, en-US: Sample Number }
+      - name: release_time
+        type: date
+        obligation: M
+        labels: { zh-CN: 发布时间, en-US: Release Time }
+      - name: last_modified_time
+        type: date
+        obligation: M
+        labels: { zh-CN: 最后修改时间, en-US: Last Modified Time }
+      - name: version
+        type: string
+        obligation: M
+        pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        labels: { zh-CN: 版本, en-US: Version }
+      - name: license
+        type: string
+        obligation: M
+        enum:
+          - 开源
+          - 公共授权
+          - 商业授权
+          - 仅内部
+          - 其他
+        labels: { zh-CN: 授权类型, en-US: License }
+      - name: quality_information
+        type: string
+        obligation: M
+        labels: { zh-CN: 质量信息, en-US: Quality Information }
+      - name: description
+        type: string
+        obligation: O
+        labels: { zh-CN: 描述, en-US: Description }
+  - name: SampleContentMetadata
+    labels:
+      zh-CN: 样本内容元数据
+      en-US: Sample Content Metadata
+    fields:
+      - name: modality
+        type: array
+        obligation: M
+        labels: { zh-CN: 模态, en-US: Modality }
+      - name: content
+        type: string
+        obligation: M
+        labels: { zh-CN: 内容, en-US: Content }
+  - name: SampleMetadata
+    labels:
+      zh-CN: 样本元数据
+      en-US: Sample Metadata
+    fields:
+      - name: sample_id
+        type: string
+        obligation: M
+        labels: { zh-CN: 样本标识, en-US: Sample ID }
+      - name: sample_content
+        type: array
+        obligation: M
+        items_ref: "metadata:SampleContentMetadata"
+        labels: { zh-CN: 样本内容, en-US: Sample Content }
+      - name: annotation_information
+        type: object
+        obligation: C
+        ref: "annotation:AnnotationInformation"
+        labels: { zh-CN: 标注信息, en-US: Annotation Information }
+      - name: original_time
+        type: date
+        obligation: M
+        labels: { zh-CN: 原始时间, en-US: Original Time }
+      - name: last_modified_time
+        type: date
+        obligation: M
+        labels: { zh-CN: 最后修改时间, en-US: Last Modified Time }
+      - name: source_type
+        type: string
+        obligation: M
+        labels: { zh-CN: 来源类型, en-US: Source Type }
+      - name: source_details
+        type: string
+        obligation: M
+        labels: { zh-CN: 来源详情, en-US: Source Details }
+      - name: generated_data_indicator
+        type: boolean
+        obligation: M
+        labels: { zh-CN: 生成合成数据标志, en-US: Generated Data Indicator }

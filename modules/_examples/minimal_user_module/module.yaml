@@ -1,0 +1,23 @@
+id: minimal_user_module
+version: 1.0.0
+namespace: "urn:kgovern:schema:minimal_user_module:"
+depends_on:
+  - core
+labels:
+  zh-CN: 最小示例用户模块
+  en-US: Minimal Example User Module
+classes:
+  - name: CustomArtifact
+    parent: core:Entity
+    labels:
+      zh-CN: 自定义对象示例
+      en-US: Custom Artifact Example
+    fields:
+      - name: artifact_code
+        type: string
+        obligation: M
+        labels: { zh-CN: 对象编码, en-US: Artifact Code }
+      - name: measured_value
+        type: number
+        obligation: O
+        labels: { zh-CN: 数值示例, en-US: Measured Value }

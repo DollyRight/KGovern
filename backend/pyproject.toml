@@ -1,11 +1,16 @@
 [project]
-name = "kgovern-t001-poc"
+name = "kgovern"
 version = "0.1.0"
-description = "KGovern M1 T001 TerminusDB technical gate PoC"
+description = "KGovern knowledge governance platform backend"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115.0",
     "httpx>=0.28.0",
+    "pydantic>=2.10.0",
+    "python-multipart>=0.0.20",
+    "pyyaml>=6.0.2",
     "rdflib>=7.1.0",
+    "uvicorn>=0.34.0",
 ]
 
 [dependency-groups]
@@ -13,6 +18,14 @@ dev = [
     "pytest>=8.3.0",
 ]
 
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kgovern"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v -s"
+pythonpath = ["src", "."]
+addopts = "-v"
